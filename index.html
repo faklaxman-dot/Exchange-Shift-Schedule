@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Employee Shift Scheduler</title>
+
+<style>
+body{
+font-family:Arial;
+margin:20px;
+background:#e8f5e9;
+}
+.container{
+display:flex;
+gap:40px;
+}
+.section{
+flex:1;
+padding:20px;
+border:1px solid #ccc;
+border-radius:8px;
+background:#f0fff0;
+}
+input,select,button{
+display:block;
+margin:10px 0;
+padding:6px;
+width:90%;
+}
+table{
+width:100%;
+border-collapse:collapse;
+margin-top:20px;
+background:#d0f0c0;
+}
+th,td{
+border:1px solid #ccc;
+padding:6px;
+text-align:center;
+}
+th{
+background:#b8e0a8;
+}
+.pdf-btn{
+margin-top:10px;
+background:#4caf50;
+color:white;
+border:none;
+cursor:pointer;
+padding:8px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Employee Shift Scheduler</h1>
+
+<div class="container">
+
+<div class="section">
+
+<h2>Employee Details</h2>
+
+<input id="employeeName" placeholder="Employee Name">
+<input id="personalNumber" placeholder="Personal Number">
+
+<select id="weekOff">
+<option>Sunday</option>
+<option>Monday</option>
+<option>Tuesday</option>
+<option>Wednesday</option>
+<option>Thursday</option>
+<option>Friday</option>
+<option>Saturday</option>
+</select>
+
+<select id="shift">
+<option value="A">A Shift</option>
+<option value="B">B Shift</option>
+<option value="C">C Shift</option>
+<option value="G">G Shift</option>
+</select>
+
+<button onclick="addEmployee()">Add Employee</button>
+
+<table id="employeeTable">
+<thead>
+<tr>
+<th>Name</th>
+<th>Personal Number</th>
+<th>Week Off</th>
+<th>Shift</th>
+<th>Actions</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+</div>
+
+<div class="section">
+
+<h2>Schedule Generation</h2>
+
+<select id="month">
+<option value="0">January</option>
+<option value="1">February</option>
+<option value="2">March</option>
+<option value="3">April</option>
+<option value="4">May</option>
+<option value="5">June</option>
+<option value="6">July</option>
+<option value="7">August</option>
+<option value="8">September</option>
+<option value="9">October</option>
+<option value="10">November</option>
+<option value="11">December</option>
+</select>
+
+<input id="year" placeholder="Year">
+
+<button onclick="generateSchedule()">Generate Schedule</button>
+
+<button class="pdf-btn" onclick="downloadPDF()">Download PDF</button>
+
+<table id="scheduleTable">
+<thead id="scheduleHeader"></thead>
+<tbody id="scheduleBody"></tbody>
+</table>
+
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script>
+let employees=[];
+let previousSchedule={};
+
+const saved=localStorage.getItem("employees");
+if(saved){
+employees=JSON.parse(saved);
+renderEmployeeTable();
+}
+
+const savedSchedule=localStorage.getItem("previousSchedule");
+if(savedSchedule){
+previousSchedule=JSON.parse(savedSchedule);
+}
+
+function saveEmployees(){
+localStorage.setItem("employees",JSON.stringify(employees));
+}
+
+function addEmployee(){
+const name=document.getElementById("employeeName").value.trim();
+const personalNumber=document.getElementById("personalNumber").value.trim();
+const weekOff=document.getElementById("weekOff").value;
+const shift=document.getElementById("shift").value;
+
+if(!name||!personalNumber){
+alert("Enter all details");
+return;
+}
+
+if(employees.find(e=>e.personalNumber===personalNumber)){
+alert("Personal Number must be unique");
+return;
+}
+
+employees.push({name,personalNumber,weekOff,shift});
+saveEmployees();
+renderEmployeeTable();
+document.getElementById("employeeName").value="";
+document.getElementById("personalNumber").value="";
+}
+
+function renderEmployeeTable(){
+const tbody=document.querySelector("#employeeTable tbody");
+tbody.innerHTML="";
+employees.forEach((e,i)=>{
+const tr=document.createElement("tr");
+tr.innerHTML=`
+<td>${e.name}</td>
+<td>${e.personalNumber}</td>
+<td>${e.weekOff}</td>
+<td>${e.shift}</td>
+<td>
+<button onclick="editEmployee(${i})">Edit</button>
+<button onclick="deleteEmployee(${i})">Delete</button>
+</td>`;
+tbody.appendChild(tr);
+});
+}
+
+function editEmployee(i){
+const e=employees[i];
+document.getElementById("employeeName").value=e.name;
+document.getElementById("personalNumber").value=e.personalNumber;
+document.getElementById("weekOff").value=e.weekOff;
+document.getElementById("shift").value=e.shift;
+employees.splice(i,1);
+saveEmployees();
+renderEmployeeTable();
+}
+
+function deleteEmployee(i){
+if(confirm("Delete employee?")){
+employees.splice(i,1);
+saveEmployees();
+renderEmployeeTable();
+}
+}
+
+const rotationMap={'A':'C','C':'B','B':'A'};
+const weekNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+function generateSchedule(){
+const month=parseInt(document.getElementById("month").value);
+const year=parseInt(document.getElementById("year").value);
+if(!year){ alert("Enter year"); return; }
+
+const days=new Date(year,month+1,0).getDate();
+
+let header="<tr><th>Employee</th>";
+for(let d=1;d<=days;d++){ header+=`<th>${d}</th>`; }
+header+="</tr>";
+
+let week="<tr><th>Day</th>";
+for(let d=1;d<=days;d++){
+let day=new Date(year,month,d).getDay();
+week+=`<th>${weekNames[day]}</th>`;
+}
+week+="</tr>";
+
+document.getElementById("scheduleHeader").innerHTML=header+week;
+const body=document.getElementById("scheduleBody");
+body.innerHTML="";
+
+employees.forEach(emp=>{
+let tr=document.createElement("tr");
+tr.innerHTML=`<td>
+<b>${emp.name}</b><br>
+<span style="font-size:12px">${emp.personalNumber}</span>
+</td>`;
+
+// START MONTH = MARCH 2026
+let currentShift;
+if(year===2026 && month===2){
+currentShift=emp.shift;
+}else{
+currentShift=previousSchedule[emp.personalNumber] || emp.shift;
+}
+
+const weekOffDay=weekNames.indexOf(emp.weekOff.slice(0,3));
+
+for(let d=1;d<=days;d++){
+let day=new Date(year,month,d).getDay();
+let shift=currentShift;
+
+if(day===weekOffDay){ shift="O"; }
+else{
+if(d>1){
+let prev=new Date(year,month,d-1).getDay();
+if(prev===weekOffDay && currentShift!=="G"){ currentShift=rotationMap[currentShift]; }
+shift=currentShift;
+}
+}
+
+let td=document.createElement("td");
+td.textContent=shift;
+td.contentEditable=true;
+if(shift==="O"){ td.style.fontWeight="bold"; }
+tr.appendChild(td);
+}
+
+body.appendChild(tr);
+});
+
+saveLastShift();
+}
+
+// CORRECT ROTATION FOR LAST DAY = O OR CONTINUE
+function saveLastShift() {
+previousSchedule={};
+const rows = document.querySelectorAll("#scheduleBody tr");
+
+rows.forEach((row,index)=>{
+const emp=employees[index];
+const cells=row.querySelectorAll("td");
+
+let lastShift = cells[cells.length-1].textContent.trim();
+
+if(lastShift === "O"){
+  // Last day is O -> find last working shift before O
+  for(let i=cells.length-2;i>=0;i--){
+    let val=cells[i].textContent.trim();
+    if(val !== "O"){
+      if(val==="G"){
+        previousSchedule[emp.personalNumber]="G";
+      } else {
+        previousSchedule[emp.personalNumber]=rotationMap[val];
+      }
+      break;
+    }
+  }
+} else {
+  // Last day not O -> continue same shift
+  previousSchedule[emp.personalNumber]=lastShift;
+}
+
+});
+
+localStorage.setItem("previousSchedule",JSON.stringify(previousSchedule));
+}
+
+// PDF Export
+async function downloadPDF(){
+const { jsPDF } = window.jspdf;
+const pdf = new jsPDF('l','pt','a4');
+const header = document.getElementById("scheduleHeader");
+const rows = document.querySelectorAll("#scheduleBody tr");
+const page1Days = 16;
+
+function createTable(startDay,endDay){
+const table=document.createElement("table");
+table.style.borderCollapse="collapse";
+table.style.width="100%";
+table.style.fontSize="20px";
+const thead=document.createElement("thead");
+const tbody=document.createElement("tbody");
+const headerRows=header.querySelectorAll("tr");
+
+headerRows.forEach(hr=>{
+const tr=document.createElement("tr");
+hr.querySelectorAll("th").forEach((th,i)=>{
+if(i===0 || (i>=startDay && i<=endDay)){
+const newTh=document.createElement("th");
+newTh.textContent=th.textContent;
+newTh.style.border="1px solid black";
+newTh.style.padding="10px";
+newTh.style.fontSize="24px";
+newTh.style.background="white";
+newTh.style.color="black";
+tr.appendChild(newTh);
+}
+});
+thead.appendChild(tr);
+});
+
+rows.forEach(row=>{
+const tr=document.createElement("tr");
+row.querySelectorAll("td").forEach((td,i)=>{
+if(i===0 || (i>=startDay && i<=endDay)){
+const newTd=document.createElement("td");
+newTd.innerHTML=td.innerHTML;
+newTd.style.border="1px solid black";
+newTd.style.padding="10px";
+newTd.style.fontSize="22px";
+newTd.style.background="white";
+newTd.style.color="black";
+tr.appendChild(newTd);
+}
+});
+tbody.appendChild(tr);
+});
+
+table.appendChild(thead);
+table.appendChild(tbody);
+return table;
+}
+
+function createPage(table){
+const wrapper=document.createElement("div");
+wrapper.style.width="1400px";
+wrapper.style.padding="20px";
+wrapper.style.background="white";
+const title=document.createElement("h1");
+title.innerText="Exchange Duty Roaster";
+title.style.textAlign="center";
+title.style.fontSize="36px";
+title.style.color="black";
+wrapper.appendChild(title);
+wrapper.appendChild(table);
+document.body.appendChild(wrapper);
+return wrapper;
+}
+
+const totalDays=document.querySelectorAll("#scheduleHeader tr")[0].children.length-1;
+
+const table1=createTable(1,page1Days);
+const page1=createPage(table1);
+await new Promise(r=>setTimeout(r,100));
+const canvas1=await html2canvas(page1,{scale:2});
+const img1=canvas1.toDataURL("image/png");
+const width=pdf.internal.pageSize.getWidth()-40;
+pdf.addImage(img1,"PNG",20,20,width,0);
+document.body.removeChild(page1);
+
+const table2=createTable(page1Days+1,totalDays);
+const page2=createPage(table2);
+await new Promise(r=>setTimeout(r,100));
+const canvas2=await html2canvas(page2,{scale:2});
+const img2=canvas2.toDataURL("image/png");
+pdf.addPage();
+pdf.addImage(img2,"PNG",20,20,width,0);
+document.body.removeChild(page2);
+
+pdf.save("Exchange_Duty_Roaster.pdf");
+}
+
+</script>
+
+</body>
+</html>
